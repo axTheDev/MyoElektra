@@ -25,7 +25,7 @@ main { flex: 1; display: flex; min-height: 0; }
   font-size: 11px; pointer-events: none;
 }
 #panel {
-  width: 392px; padding: 10px; overflow-y: auto;
+  width: clamp(440px, 38vw, 700px); padding: 12px; overflow-y: auto;
   border-left: 1px solid var(--line); background: var(--panel);
   display: flex; flex-direction: column; gap: 10px;
 }
@@ -59,9 +59,18 @@ main { flex: 1; display: flex; min-height: 0; }
 .cardtitle { color: var(--dim); font-size: 11px; margin-bottom: 6px; display: flex; gap: 6px; align-items: baseline; }
 .coltitle { display: flex; gap: 6px; }
 canvas { width: 100%; display: block; }
-#env-chart { height: 118px; }
-#raw-chart { height: 108px; }
-#rect-chart, #senv-chart { height: 64px; margin-top: 4px; }
+#env-chart { height: 160px; }
+#raw-chart { height: 150px; }
+#senv-chart { height: 120px; margin-top: 6px; }
+#reps-chart { height: 240px; }
+/* graph cards: a bright name, what kind of graph, then which data it shows */
+.gtitle { display: flex; gap: 8px; align-items: baseline; margin-bottom: 2px; }
+.gtitle b { color: var(--fg); font-size: 13px; }
+.gkind { color: var(--accent); font-size: 10.5px; border: 1px solid var(--line); border-radius: 10px; padding: 0 7px; }
+.gsub { color: var(--dim); font-size: 11px; margin-bottom: 8px; }
+.glegend { color: var(--dim); font-size: 10px; margin-top: 6px; line-height: 1.5; }
+#yrow { gap: 8px; flex-wrap: wrap; }
+#y-note { margin-left: auto; }
 .row { display: flex; gap: 6px; align-items: center; }
 select, button#play {
   font: inherit; font-size: 12px; background: var(--card); color: var(--fg);
@@ -86,7 +95,7 @@ button#play:hover, #chips button:hover { border-color: var(--accent); }
 #inspect-body { flex: 1; min-height: 0; position: relative; cursor: grab; }
 #inspect-trial, #inspect-reps, #inspect-cmp { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 6px; }
 #inspect-trial[hidden], #inspect-reps[hidden], #inspect-cmp[hidden], #inspect-grid[hidden] { display: none; }
-#i-raw { flex: 2; } #i-rect, #i-env { flex: 1.2; }
+#i-raw { flex: 2; } #i-env { flex: 1.2; }
 #i-reps, #i-cmp { flex: 1; }
 #inspect-grid { position: absolute; inset: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; cursor: auto; }
 .mini { background: var(--card); border: 1px solid var(--line); border-radius: 5px; padding: 0 8px; cursor: pointer; display: flex; align-items: center; gap: 10px; flex: 1 1 0; min-height: 62px; }

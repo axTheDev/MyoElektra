@@ -1,25 +1,35 @@
-"""Signal stages for MyoArm3D - deliberately the SAME stages as
-../tools/tag_exercise1.m and the Teensy pipeline will run:
-  rectify |x| -> mean over 50 ms blocks (20 Hz envelope) -> / rest noise floor.
-DB3 signals arrive bandpassed 20-450 Hz zero-mean, so rectify+smooth is enough.
+"""Signal stages for MyoArm3D - the SAME envelope the Teensy sketch makes
+(sensor-lab/sketch/sensor_read, window()):
+  p2p = highest - lowest sample over a 100 ms window (10 Hz envelope) -> / rest floor.
+No rectify step: highest minus lowest does not care which way the signal swings.
+The app shows two things per channel: the raw waveform and this p2p envelope.
+(Until 2026-11-28 this was mean-|x| over 50 ms blocks, 20 Hz.)
+
+One difference from the board: DB3 is sampled at 2 kHz and all samples are used,
+so a window is 200 samples here and 100 samples (1 kHz) on the Teensy.
 """
 
 import numpy as np
 
-ENV_HZ = 20.0  # envelope block rate -> 50 ms blocks at 2 kHz
+ENV_HZ = 10.0  # envelope rate -> 100 ms windows (200 samples at 2 kHz)
 
 
 def envelope(raw: np.ndarray, fs: int) -> np.ndarray:
-    """Mean of |raw| over non-overlapping 50 ms blocks.
+    """Peak-to-peak (max - min) of raw over non-overlapping 100 ms windows.
     raw: (samples,) or (samples, nch) -> (nblocks,) or (nblocks, nch)."""
     win = round(fs / ENV_HZ)
-    x = np.abs(raw)
-    n = x.shape[0] // win
-    reshaped = x[: n * win].reshape(n, win, *x.shape[1:])
-    return reshaped.mean(axis=1)
+    n = raw.shape[0] // win
+    reshaped = raw[: n * win].reshape(n, win, *raw.shape[1:])
+    return reshaped.max(axis=1) - reshaped.min(axis=1)
 
 
-def rest_floor(emg: np.ndarray, lab: np.ndarray) -> np.ndarray:
-    """Per-channel RMS during rest samples (lab == 0): the '1.0' reference
-    of the normalized view (value 1 = noise floor, 20 = strong contraction)."""
-    return np.sqrt((emg[lab == 0] ** 2).mean(axis=0))
+def rest_floor(env: np.ndarray, lab: np.ndarray, win: int) -> np.ndarray:
+    """Per-channel resting level of the p2p envelope: the median p2p over the
+    windows that are rest from first to last sample (lab == 0). This is the
+    '1.0' reference of the normalized view (1 = rest, 2.5 = the Teensy's
+    flex-on threshold). The board measures its floor live; here the dataset's
+    labels say where rest is.
+    env: (nblocks, nch) from envelope(); lab: per-sample labels."""
+    n = env.shape[0]
+    rest = (lab[: n * win].reshape(n, win) == 0).all(axis=1)
+    return np.median(env[rest], axis=0)

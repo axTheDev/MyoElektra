@@ -36,6 +36,8 @@ const state = {
   pin: null,                   // where MY sensor sits right now: {az, y}
   placing: false,              // next click on the arm sets state.pin
   cmpMode: "floor",            // compare scaling: "floor" | "peak" (capture.js)
+  yMode: "shared",             // side-panel Y axis: "shared" (same for all sensors) | "fit"
+  scale: null,                 // {xFloor, p2pMv} session-wide tops from /api/envelopes
 };
 
 // --------------------------------------------------------------- charts ----
@@ -56,12 +58,13 @@ function fitCanvas(cv) {
   return [ctx, w, h];
 }
 
-/* chart(cv, {x0,x1, series:[{ys, dx+x0 | xs, color, lw}], bands, vlines, cursor, fmtY})
+/* chart(cv, {x0,x1, series:[{ys, dx+x0 | xs, color, lw}], bands, vlines, cursor, fmtY,
+ *            label, labelColor, hlines:[{y, text}], yMin, yMax})
  * a series is evenly spaced (x0 + i*dx) unless it brings its own xs[] */
 function chart(cv, opt) {
   const [ctx, W, H] = fitCanvas(cv);
   ctx.clearRect(0, 0, W, H);
-  const PL = 34, PR = 6, PT = 4, PB = 12;
+  const PL = 42, PR = 6, PT = 4, PB = 12;
   const iw = W - PL - PR, ih = H - PT - PB;
   const x0 = opt.x0 ?? 0, x1 = opt.x1 ?? 1;
   let lo = Infinity, hi = -Infinity;
@@ -91,7 +94,9 @@ function chart(cv, opt) {
     ctx.strokeStyle = C.grid;
     ctx.beginPath(); ctx.moveTo(PL, y); ctx.lineTo(W - PR, y); ctx.stroke();
     ctx.fillStyle = C.dim; ctx.textAlign = "right";
-    ctx.fillText(opt.fmtY ? opt.fmtY(v) : v.toFixed(1), PL - 4, y + 3);
+    const span = hi - lo; // enough decimals that 0.05 does not print as "0.1"
+    const dec = span >= 20 ? 0 : span >= 2 ? 1 : span >= 0.2 ? 2 : 3;
+    ctx.fillText(opt.fmtY ? opt.fmtY(v) : v.toFixed(dec), PL - 4, y + 3);
   }
   ctx.fillStyle = C.dim; ctx.textAlign = "center";
   for (let g = 0; g <= 4; g++) {
@@ -118,6 +123,15 @@ function chart(cv, opt) {
     ctx.stroke();
   }
 
+  for (const h of opt.hlines || []) { // e.g. the Teensy's flex-on threshold
+    if (h.y < lo || h.y > hi) continue;
+    const y = Math.round(Y(h.y)) + 0.5;
+    ctx.strokeStyle = h.color || "#d08770"; ctx.lineWidth = 1;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath(); ctx.moveTo(PL, y); ctx.lineTo(W - PR, y); ctx.stroke();
+    ctx.setLineDash([]);
+    if (h.text) { ctx.fillStyle = h.color || "#d08770"; ctx.textAlign = "right"; ctx.fillText(h.text, W - PR - 3, y - 3); }
+  }
   for (const v of opt.vlines || []) {
     ctx.strokeStyle = v.color || "#606a80";
     ctx.setLineDash([3, 3]);
@@ -129,6 +143,30 @@ function chart(cv, opt) {
     ctx.beginPath(); ctx.moveTo(X(opt.cursor), PT); ctx.lineTo(X(opt.cursor), PT + ih); ctx.stroke();
   }
   ctx.restore();
+  if (opt.label) { // what this graph is, written inside its top-left corner
+    ctx.font = "bold 10.5px ui-monospace, monospace";
+    ctx.fillStyle = opt.labelColor || C.dim; ctx.textAlign = "left";
+    ctx.fillText(opt.label, PL + 6, PT + 12);
+  }
+}
+
+/* Y range for the side-panel graphs. "shared": one top for every sensor of the
+ * session, so a weak sensor looks weak. "fit": {} lets chart() fit the data. */
+function yRange(kind) {
+  const s = state.scale;
+  if (state.yMode !== "shared" || !s) return {};
+  if (kind === "xfloor") return { yMin: 0, yMax: s.xFloor };
+  if (kind === "p2p") return { yMin: 0, yMax: s.p2pMv };
+  return { yMin: -s.p2pMv / 2, yMax: s.p2pMv / 2 }; // raw: a swing of p2pMv fits exactly
+}
+const FLEX_ON = [{ y: 2.5, text: "2.5× flex on" }];
+function updateYButtons() {
+  $("y-shared").classList.toggle("sel", state.yMode === "shared");
+  $("y-fit").classList.toggle("sel", state.yMode === "fit");
+  const s = state.scale;
+  $("y-note").textContent = state.yMode === "shared" && s
+    ? `top of graph = ${s.p2pMv.toFixed(2)} mV · ${s.xFloor.toFixed(0)}× rest`
+    : "each graph stretched to its own biggest value";
 }
 
 // ------------------------------------------------------- gesture poses -----
@@ -684,6 +722,9 @@ function resize() {
   camera.updateProjectionMatrix();
 }
 window.addEventListener("resize", resize);
+window.addEventListener("resize", () => { // the side panel changes width with the window
+  if (state.envs.size) { chartEnv(); drawSegCharts(); chartReps(); }
+});
 
 const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
@@ -779,8 +820,10 @@ function envAt(ch, t) {
 function chartEnv() {
   const e = state.envs.get(state.sel.ch);
   if (!e) return;
-  $("env-title").textContent = `env: ch${e.ch} ${e.label}  (× rest floor)`;
+  $("env-title").textContent = `ch${e.ch} ${e.label} · the full ${Math.round(state.session.duration)} s recording`;
   chart($("env-chart"), {
+    ...yRange("xfloor"), hlines: FLEX_ON,
+    label: "p2p · × resting level", labelColor: "#a3be8c",
     x0: 0, x1: state.session.duration,
     series: [{ ys: e.values, dx: 1 / e.rate, color: "#a3be8c" }],
     bands: state.bands,
@@ -816,15 +859,17 @@ function repSeries(ch, gesture) {
 function chartReps() {
   const g = gestureById(state.sel.gesture);
   $("reps-title").textContent =
-    `reps: ch${state.sel.ch} · ${g.name.trim()} aligned to onset (x=0)`;
+    `ch${state.sel.ch} · ${g.name.trim()} · every repetition, lined up at the start`;
   const r = repSeries(state.sel.ch, state.sel.gesture);
   if (!r) { $("reps-note").textContent = ""; return; }
   chart($("reps-chart"), {
+    ...yRange("xfloor"), hlines: FLEX_ON,
+    label: "p2p · × resting level",
     x0: -r.pre, x1: r.x1, series: r.series,
     vlines: [{ x: 0, color: "#606a80" }],
     fmtY: (v) => v.toFixed(0),
   });
-  $("reps-note").textContent = `peak ×floor @peak: ${r.notes.join(" · ")}`;
+  $("reps-note").textContent = `biggest value of each rep (× rest @ seconds): ${r.notes.join(" · ")}`;
 }
 
 function drawSegCharts() {
@@ -838,16 +883,14 @@ function drawSegCharts() {
   const tRel = state.play ? state.play.t - d.t0 : null;
   const cur = tRel != null && tRel >= 0 && tRel <= w ? tRel : null;
   chart($("raw-chart"), {
+    ...yRange("raw"), label: "raw signal · mV", labelColor: "#88c0d0",
     x0: 0, x1: w, vlines: vl, cursor: cur,
     series: [{ ys: d.rawMv, dx: 1 / d.fs, color: "#88c0d0" }],
   });
-  chart($("rect-chart"), {
-    x0: 0, x1: w, vlines: vl, cursor: cur,
-    series: [{ ys: d.rectMv, dx: 1 / d.fs, color: "#ebcb8b" }],
-  });
   chart($("senv-chart"), {
+    ...yRange("p2p"), label: "p2p · mV per 100 ms window", labelColor: "#a3be8c",
     x0: 0, x1: w, vlines: vl, cursor: cur,
-    series: [{ ys: d.envMv, dx: 0.05, color: "#a3be8c" }],
+    series: [{ ys: d.envMv, dx: 1 / d.envRate, color: "#a3be8c" }],
   });
 }
 
@@ -958,12 +1001,11 @@ async function loadSegment() {
   const { ch, gesture, rep } = state.sel;
   const d = await api(`/channels/${ch}/segment/${gesture}/${rep}`);
   d.rawMv = d.raw.map((v) => v * 1e3);
-  d.rectMv = d.rect.map((v) => v * 1e3);
   d.envMv = d.env.map((v) => v * 1e3);
   state.seg = d;
   const g = gestureById(gesture);
   $("seg-title").textContent =
-    `segment: ch${ch} ${d.label} · ${g.name.trim()} rep ${rep} · ${d.t0.toFixed(1)}–${(d.t0 + d.raw.length / d.fs).toFixed(1)} s`;
+    `ch${ch} ${d.label} · ${g.name.trim()} · rep ${rep} · ${d.t0.toFixed(1)}–${(d.t0 + d.raw.length / d.fs).toFixed(1)} s of the session`;
   drawSegCharts();
   chartReps();
   drawCap(); // the compare card follows the selected channel + gesture
@@ -1139,8 +1181,7 @@ function inspRender() {
       vlines: [{ x: d.trialStart / d.fs }, { x: d.trialEnd / d.fs }],
     };
     chart($("i-raw"), { ...o, series: [{ ys: d.rawMv, dx: 1 / d.fs, color: "#88c0d0" }] });
-    chart($("i-rect"), { ...o, series: [{ ys: d.rectMv, dx: 1 / d.fs, color: "#ebcb8b" }] });
-    chart($("i-env"), { ...o, series: [{ ys: d.envMv, dx: 0.05, color: "#a3be8c" }] });
+    chart($("i-env"), { ...o, series: [{ ys: d.envMv, dx: 1 / d.envRate, color: "#a3be8c" }] });
   } else if (mode === "reps") {
     const g = gestureById(state.sel.gesture);
     $("inspect-title").textContent =
@@ -1197,7 +1238,7 @@ function inspRender() {
     const repsMode = insp.allMode === "reps";
     $("inspect-title").textContent = `${g.name.trim()} · every sensor — ${
       repsMode ? "all reps overlaid per sensor (onset = x 0, shared Y scale)"
-               : "whole gesture block, envelope × floor (shared Y scale) — click a card to select"}`;
+               : "whole gesture block, p2p × floor (shared Y scale) — click a card to select"}`;
     const segs = state.session.segments.filter((s) => s.gesture === state.sel.gesture);
     const bt0 = segs.length ? segs[0].start - 0.5 : 0;
     const bt1 = segs.length ? segs.at(-1).end + 1 : 6;
@@ -1709,6 +1750,15 @@ async function init() {
   await loadCaptures().catch((err) => console.warn("captures unavailable:", err));
 
   const envAll = await api("/envelopes");
+  state.scale = envAll.scale || null;
+  try { if (localStorage.getItem("yMode") === "fit") state.yMode = "fit"; } catch { /* private window */ }
+  for (const m of ["shared", "fit"])
+    $("y-" + m).addEventListener("click", () => {
+      state.yMode = m;
+      try { localStorage.setItem("yMode", m); } catch { /* not saved, still works */ }
+      updateYButtons(); chartEnv(); drawSegCharts(); chartReps();
+    });
+  updateYButtons();
   for (const c of envAll.channels) {
     const e = { ...c, rate: envAll.rate };
     state.envs.set(e.ch, e);

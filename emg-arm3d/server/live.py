@@ -476,9 +476,18 @@ def live_mark(req: MarkReq):
 async def ws_live(ws: WebSocket):
     await ws.accept()
     last = -1
+    started = None  # start time of the stream this client is following
     try:
         while True:
             gap, rows, st = await asyncio.to_thread(hub.new_rows, last)
+            if st["started"] != started:
+                # A new stream began (start pressed again, e.g. after the board
+                # restarted). Its row numbers begin at 1 again, so `last` from the
+                # old stream would hide every new row until the count passed it:
+                # the page showed the line counter going up and a blank scope.
+                started = st["started"]
+                last = -1
+                gap, rows, st = await asyncio.to_thread(hub.new_rows, last)
             if rows:
                 last = rows[-1][0]
             await ws.send_json({"gap": gap, "rows": rows, "status": st})

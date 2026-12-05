@@ -27,7 +27,7 @@ the two — a spatial lab notebook for the MyoElektra capstone.
 ## The loop this tool exists for
 
 1. **Public data** — pick a NinaPro DB3 session, gesture and electrode on the 3D arm; see
-   raw / rectified / envelope per trial, all reps overlaid, all 12 sensors side by side.
+   raw waveform and p2p envelope per trial, all reps overlaid, all 12 sensors side by side.
 2. **My measurement** — in the 3D view press *place on arm* and click where my sensor sits
    (white pin). In **bench** mode start the Teensy (or a replay), choose the gesture I'm about
    to do, hit record, tap Space at each trial onset, stop. The capture is saved to
@@ -44,7 +44,8 @@ Comparison scales (button on the compare card):
 - **% peak** — each sensor scaled to its own biggest trial: shape and timing only. Used
   automatically when a capture has no floor.
 
-Read it honestly: DB3 is mean-|x| over 50 ms from a Delsys electrode, mine is whatever
+Read it honestly: DB3 is P2P over 100 ms from a Delsys electrode (same method as the
+sketch since 2026-11-28, but 2 kHz samples and a floor taken from the labels), mine is whatever
 envelope the sketch prints (P2P over 100 ms today), and x = 0 is the relabelled trial start
 for DB3 but my Space press for me. Shapes and ratios compare; absolute values don't.
 
@@ -108,8 +109,8 @@ Pins use the same `{az, y}` coordinates as `markers.json` (az: 0 radial, 90 vola
 ## Signals shown (matching the real sensor chain, see ../tools/tag_exercise1.m notes)
 
 - DB3 `emg` columns are raw bandpassed waveforms (20–450 Hz, zero-mean) ≈ what the SEN0240
-  `A` pin outputs after ×gain +1.5 V offset. The app always shows: raw waveform, rectified
-  |x|, smoothed envelope (the same stages the Teensy pipeline will run).
+  `A` pin outputs after ×gain +1.5 V offset. The app shows two things: the raw waveform and the
+  p2p envelope (highest minus lowest over 100 ms, the same stage as window() in the sketch).
 
 ## Run
 

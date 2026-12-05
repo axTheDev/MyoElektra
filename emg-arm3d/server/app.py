@@ -6,8 +6,9 @@
 
 Local dev tool: binds 127.0.0.1 only (see ../run.sh). Session data is loaded
 once at startup; the numbers here must match ../tools/tag_exercise1.m exactly
-(same .mat, same restimulus edges, same 50 ms mean-|x| envelope, same rest
-noise-floor normalization).
+(same .mat, same restimulus edges). The envelope is the p2p one from signals.py,
+the same as the Teensy sketch; tag_exercise1.m still uses mean-|x| over 50 ms,
+so the envelope numbers no longer match that script.
 """
 
 import json
@@ -53,9 +54,9 @@ def load_bundle(subject: int, exercise: int) -> dict:
         idx = np.flatnonzero(block == b)
         rep[idx] = np.arange(1, len(idx) + 1)
 
-    win = round(fs / ENV_HZ)  # 100 samples = 50 ms at 2 kHz
-    env = envelope(emg, fs)  # (nblocks, 12)
-    envn = env / np.maximum(rest_floor(emg, lab), 1e-12)  # 1 = rest noise floor
+    win = round(fs / ENV_HZ)  # 200 samples = 100 ms at 2 kHz
+    env = envelope(emg, fs)  # p2p per window, (nblocks, 12)
+    envn = env / np.maximum(rest_floor(env, lab, win), 1e-12)  # 1 = resting p2p
 
     # per-trial summary: median normalized envelope -> level + loudest channel
     # (this is what ../tools/nina_inspect/S1_E1_trials.txt reports)
@@ -77,6 +78,12 @@ def load_bundle(subject: int, exercise: int) -> dict:
         "rep": rep,
         "win": win,
         "envn": envn,
+        # shared Y scale for the frontend: the 99.9th percentile over ALL channels,
+        # so one stray spike does not flatten every graph
+        "scale": {
+            "xFloor": float(np.percentile(envn, 99.9)),
+            "p2pMv": float(np.percentile(env, 99.9) * 1e3),
+        },
         "lvl": lvl,
         "trch": trch,
     }
@@ -166,11 +173,12 @@ def get_gestures(d: str = DEFAULT_DATASET):
 
 @app.get("/api/envelopes")
 def get_envelopes(d: str = DEFAULT_DATASET):
-    """Whole-session normalized 20 Hz envelope of every channel, one request."""
+    """Whole-session normalized 10 Hz p2p envelope of every channel, one request."""
     b = bundle(d)
     envn = np.round(b["envn"], 4)
     return {
         "rate": ENV_HZ,
+        "scale": b["scale"],
         "channels": [
             {"ch": k + 1, "label": nina.CH_LABELS[k], "values": envn[:, k].tolist()}
             for k in range(envn.shape[1])
@@ -180,7 +188,7 @@ def get_envelopes(d: str = DEFAULT_DATASET):
 
 @app.get("/api/channels/{ch}/envelope")
 def get_envelope(ch: int, d: str = DEFAULT_DATASET):
-    """Whole-session normalized 20 Hz envelope for one channel."""
+    """Whole-session normalized 10 Hz p2p envelope for one channel."""
     b = bundle(d)
     nch = b["emg"].shape[1]
     if not 1 <= ch <= nch:
@@ -195,7 +203,7 @@ def get_envelope(ch: int, d: str = DEFAULT_DATASET):
 
 @app.get("/api/channels/{ch}/segment/{gesture}/{rep}")
 def get_segment(ch: int, gesture: int, rep: int, d: str = DEFAULT_DATASET):
-    """One trial window (1 s pre-context, 0.5 s tail): raw / rectified / envelope."""
+    """One trial window (1 s pre-context, 0.5 s tail): raw waveform + p2p envelope."""
     b = bundle(d)
     emg, fs, win = b["emg"], b["fs"], b["win"]
     nch = emg.shape[1]
@@ -209,9 +217,7 @@ def get_segment(ch: int, gesture: int, rep: int, d: str = DEFAULT_DATASET):
     ws = max(i0 - fs, 0)  # 1 s of rest before the labelled start
     we = min(e0 + fs // 2, emg.shape[0])  # short tail for release
     raw = emg[ws:we, ch - 1]
-    rect = np.abs(raw)
-    nb = len(rect) // win
-    envw = rect[: nb * win].reshape(nb, win).mean(axis=1)
+    envw = envelope(raw, fs)  # p2p per 100 ms window
     return {
         "ch": ch,
         "label": nina.CH_LABELS[ch - 1],
@@ -222,8 +228,8 @@ def get_segment(ch: int, gesture: int, rep: int, d: str = DEFAULT_DATASET):
         "trialStart": int(i0 - ws),  # sample offsets of the labelled trial
         "trialEnd": int(e0 - ws),  # inside the returned arrays
         "raw": np.round(raw, 6).tolist(),
-        "rect": np.round(rect, 6).tolist(),
         "env": np.round(envw, 6).tolist(),
+        "envRate": ENV_HZ,
     }
 
 

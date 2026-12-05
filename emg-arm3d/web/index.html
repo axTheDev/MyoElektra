@@ -61,22 +61,30 @@
           <input id="cap-floor" type="number" min="0" step="any" placeholder="floor" title="rest floor in the capture's own units, if the firmware didn't send one">
         </div>
       </div>
+      <div class="card row" id="yrow" title="same for all sensors = every sensor drawn on one scale, so a weak sensor looks weak · fit = stretch to this graph's own biggest value">
+        <span class="dim">Y axis</span>
+        <button class="tb" id="y-shared">same for all sensors</button>
+        <button class="tb" id="y-fit">fit this graph</button>
+        <span id="y-note" class="dim small"></span>
+      </div>
       <div class="card">
-        <div class="cardtitle" id="env-title">session envelope</div>
+        <div class="gtitle"><b>1 · Whole session</b><span class="gkind">p2p envelope</span></div>
+        <div class="gsub" id="env-title"></div>
         <canvas id="env-chart"></canvas>
+        <div class="glegend">up = × resting level (1 = rest) · across = seconds · dashed line = 2.5×, where the Teensy turns a flex on · shaded bands = gesture blocks</div>
       </div>
       <div class="card">
-        <div class="cardtitle"><span id="seg-title">segment</span><button class="xbtn" id="seg-inspect" title="big interactive view">⤢ big view</button></div>
+        <div class="gtitle"><b>2 · One trial</b><span class="gkind">raw signal + p2p</span><button class="xbtn" id="seg-inspect" title="big interactive view">⤢ big view</button></div>
+        <div class="gsub" id="seg-title"></div>
         <canvas id="raw-chart"></canvas>
-        <canvas id="rect-chart"></canvas>
         <canvas id="senv-chart"></canvas>
-        <div class="rowlabels">
-          <span>raw mV</span><span>|x| mV</span><span>env mV</span><span class="dim">shaded = labelled trial (restimulus)</span>
-        </div>
+        <div class="glegend">up = millivolts · across = seconds · dashed lines = labelled start and end of the movement</div>
       </div>
       <div class="card">
-        <div class="cardtitle"><span id="reps-title">all reps</span><button class="xbtn" id="reps-inspect" title="all reps big">⤢ big view</button></div>
+        <div class="gtitle"><b>3 · All reps overlaid</b><span class="gkind">p2p envelope</span><button class="xbtn" id="reps-inspect" title="all reps big">⤢ big view</button></div>
+        <div class="gsub" id="reps-title"></div>
         <canvas id="reps-chart"></canvas>
+        <div class="glegend">up = × resting level · across = seconds from the labelled start (0) · one colour per repetition</div>
         <div class="rowlabels"><span id="reps-note"></span></div>
       </div>
     </aside>
@@ -135,7 +143,6 @@
     <div id="inspect-body">
       <div id="inspect-trial">
         <canvas id="i-raw"></canvas>
-        <canvas id="i-rect"></canvas>
         <canvas id="i-env"></canvas>
       </div>
       <div id="inspect-reps" hidden><canvas id="i-reps"></canvas></div>
@@ -143,7 +150,7 @@
       <div id="inspect-focus" hidden><canvas id="i-focus"></canvas></div>
       <div id="inspect-grid" hidden></div>
     </div>
-    <div id="inspect-hint">wheel = zoom · drag = pan time · esc = close — raw / |x| / envelope share the time window</div>
+    <div id="inspect-hint">wheel = zoom · drag = pan time · esc = close — raw and p2p share the time window</div>
   </div>
   <script type="module" src="app.js"></script>
 </body>
