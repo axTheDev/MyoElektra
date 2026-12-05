@@ -1,0 +1,21 @@
+{
+  "id": "2026-11-23_capture_34s",
+  "recorded_at": "2026-11-23T12:35:19",
+  "source": "serial",
+  "rate": 10.0,
+  "lanes": [
+    "env",
+    "floor",
+    "flex"
+  ],
+  "lines": 340,
+  "duration_s": 34,
+  "note": "",
+  "gesture": null,
+  "placement": null,
+  "floor": null,
+  "fw": {},
+  "marks": [],
+  "recorded_by": "emg-arm3d bench mode",
+  "format": "one comma-separated integer line per sample, verbatim stream"
+}

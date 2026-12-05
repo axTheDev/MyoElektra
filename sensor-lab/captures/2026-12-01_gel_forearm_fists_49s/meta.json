@@ -1,0 +1,21 @@
+{
+  "id": "2026-12-01_gel_forearm_fists_49s",
+  "recorded_at": "2026-12-01T15:13:11",
+  "source": "serial",
+  "rate": 10.0,
+  "lanes": [
+    "env",
+    "floor",
+    "flex"
+  ],
+  "lines": 490,
+  "duration_s": 49,
+  "note": "cut from a 961 s bench session (lines 6146 to 6635). matches the phone video IMG_9958.MOV: the video starts 2 s into this file.",
+  "gesture": "fist",
+  "placement": "forearm, gel electrodes, SparkFun CAB-12970 cable",
+  "floor": null,
+  "fw": {},
+  "marks": [],
+  "recorded_by": "emg-arm3d bench mode (cut from the session log)",
+  "format": "one comma-separated integer line per sample, verbatim stream"
+}
