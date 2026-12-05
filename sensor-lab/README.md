@@ -85,6 +85,19 @@ from. Change the word and upload again:
   uses this to play the NinaPro recording into the board (the dataset test of
   the report).
 
+## As a game controller
+
+The Teensy shows up as a generic USB gamepad ("Teensyduino Serial/Keyboard/Mouse/Joystick").
+While the press is on, the right trigger is pulled all the way. Nothing else moves.
+
+Axes: left stick = X/Y, LT = Z, RT = Rz, right stick = the two sliders. Linux only
+shows the first slider, so right stick Y is missing there. Steam's guessed layout
+for this generic pad is wrong; the correct SDL mapping is:
+
+```
+03000b85c01600008704000011010000,Serial/Keyboard/Mouse/Joystick,a:b0,b:b1,x:b2,y:b3,leftshoulder:b4,rightshoulder:b5,back:b6,start:b7,leftstick:b8,rightstick:b9,leftx:a0,lefty:a1,lefttrigger:a2,righttrigger:a3,rightx:a4,dpup:h0.1,dpright:h0.2,dpdown:h0.4,dpleft:h0.8,platform:Linux,
+```
+
 ## Watching and saving the signal
 
 The MyoArm3D app in `../emg-arm3d` (bench mode) reads the serial lines, draws

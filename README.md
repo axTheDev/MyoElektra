@@ -44,12 +44,12 @@ USB serial (amplitude, resting level, pressed or not), which is how the runs are
 | [`final_report.pdf`](final_report.pdf), `final_report.tex` | the final report and its LaTeX source |
 | [`figures/`](figures) | the figures of the report, and the two scripts that draw its plots and print its numbers |
 | [`sensor-lab/`](sensor-lab) | the firmware (`sketch/sensor_read/`), wiring, bench notes and saved sensor runs (`captures/`) |
-| [`tools/`](tools) | scripts that run on the computer: `nina_to_teensy.py` plays the recording into the board; `key_emg.py` and `demo.fish` belong to the first gamepad test |
+| [`tools/`](tools) | scripts that run on the computer: `nina_to_teensy.py` plays the recording into the board. `key_emg.py` and `demo.fish` belong to the outdated first gamepad test |
 | [`emg-arm3d/`](emg-arm3d) | MyoArm3D: a local 3D app to look through the NinaPro recording, log the sensor and compare the two |
-| [`MyoElektra/`](MyoElektra) | the first gamepad test: the same USB gamepad, driven by a made-up signal from the keyboard, no sensor needed |
+| [`MyoElektra/`](MyoElektra) | **outdated, kept only as a record:** the first gamepad test, driven by a made-up signal from the keyboard. It does not read the sensor and is not the current firmware |
 | `main.tex`, `MyoElektra_Midterm_Report.pdf`, `fig1_system.png`, `fig2_pipeline.png` | the midterm report |
 
-`sensor-lab/`, `emg-arm3d/` and `MyoElektra/` each have their own README.
+`sensor-lab/` and `emg-arm3d/` each have their own README.
 
 ## Build one
 
@@ -76,9 +76,8 @@ wait for readings from the computer (the dataset test below).
 To use it, strap the electrode over the forearm muscle, plug the Teensy in and keep the arm relaxed
 for 2 seconds. After that, a clench pulls the right trigger.
 
-More on wiring, electrodes and the serial output is in [`sensor-lab/README.md`](sensor-lab/README.md).
-The gamepad layout (which axis is which, and the SDL mapping for Linux) is in
-[`MyoElektra/README.md`](MyoElektra/README.md).
+More on wiring, electrodes, the serial output and the gamepad layout (which axis is which, and the
+SDL mapping for Linux) is in [`sensor-lab/README.md`](sensor-lab/README.md).
 
 This is a student project, not a medical device. Stop if anything stings or irritates the skin.
 

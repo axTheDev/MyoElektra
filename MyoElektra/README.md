@@ -1,9 +1,13 @@
-# MyoElektra/ (first gamepad test)
+# MyoElektra/ (first gamepad test, outdated)
 
-The first firmware of the project: the Teensy as a USB gamepad, driven by a made-up (fake) EMG
-signal in place of the sensor. It was used to get the controller side working before the sensor
-arrived. The firmware of the final report is in `../sensor-lab/sketch/sensor_read/`; it sends the
-same kind of gamepad.
+> **Outdated.** This folder is the first firmware of the project, kept only as a record. It does
+> not read the sensor and it is not the firmware of the final report. The current firmware is in
+> [`../sensor-lab/sketch/sensor_read/`](../sensor-lab/sketch/sensor_read); start from the
+> [main README](../README.md).
+
+What it was: the Teensy as a USB gamepad, driven by a made-up (fake) EMG signal in place of the
+sensor. It was used to get the controller side working before the sensor arrived. The steps below
+are as they were at that time and are no longer kept up to date.
 
 ## Build & flash
 
