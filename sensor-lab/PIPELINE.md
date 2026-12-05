@@ -1,5 +1,10 @@
 # PIPELINE.md — the living signal-chain map
 
+> **Note, 2026-12-04:** this map stops at the first bench sessions (2026-11-09). The stages it
+> lists as "next" are built since then: the resting-level rule, press and release with two lines,
+> and the gamepad output. The present rules, and the reason for each, are in the comments of
+> `sketch/sensor_read/sensor_read.ino` and in `../final_report.pdf`.
+
 Updated whenever a stage gets built or a real number replaces a placeholder.
 One row = one stage. `lives in` is a promise: if a stage says `python`, it is a
 dev-time crutch that must migrate to firmware before it can enter `MyoElektra`.

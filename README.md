@@ -1,83 +1,141 @@
 # MyoElektra
 
-Capstone project: a muscle (EMG) sensor read by a Teensy 4.1 that shows up as a USB gamepad.
+A game controller worked by muscle signals, built for people with upper-limb loss.
 
-| Folder | What it is |
+One muscle (EMG) sensor on the forearm feeds a Teensy 4.1. The Teensy does all the signal
+processing and shows up on the computer as a standard USB gamepad: tense the muscle and it pulls
+the right trigger. Nothing has to be installed on the computer.
+
+![The parts: electrodes, the SEN0240 sensor, the Teensy 4.1 and the USB cable to the PC](figures/fig_parts.jpg)
+
+Capstone project for ELEC 594 at Rice University, fall 2026, by Alex Smith.
+
+**The full write-up is the final report: [final_report.pdf](final_report.pdf)**
+
+## Results so far
+
+- **It is a real controller.** Steam lists the Teensy as a gamepad with no driver or app installed.
+- **Recorded EMG.** A public recording from a person with a forearm amputation (NinaPro DB3) was
+  played into the board in place of the sensor. The board detected 101 of 102 movements, with
+  1.3 false presses per minute and a median of 0.2 s from signal rise to press.
+- **Forearm.** Fist clenches worked the accelerator in a racing game while the keyboard did the
+  steering. Electrode contact was not yet consistent between attempts; that is the next thing to fix.
+- **Cost.** The Teensy and the sensor cost US$91 together.
+
+## How it works
+
+Everything below runs on the Teensy, in
+[`sensor-lab/sketch/sensor_read/sensor_read.ino`](sensor-lab/sketch/sensor_read/sensor_read.ino):
+
+1. **Read** the sensor 1000 times a second.
+2. **Amplitude.** Every 0.1 s, take the highest reading minus the lowest (peak-to-peak).
+3. **Resting level.** Measure the relaxed signal for the first 2 s, then keep following it slowly.
+   This lets the same firmware keep working when the resting level changes from one session to the next.
+4. **Press and release.** Press when the amplitude is above 2 times the resting level for
+   2 windows in a row. Release when it is below 1.5 times the resting level for 3 windows in a row.
+
+A press pulls the right trigger of the gamepad. The board also prints one line per window over
+USB serial (amplitude, resting level, pressed or not), which is how the runs are logged.
+
+## What is in this repo
+
+| Path | What it is |
 | --- | --- |
-| `MyoElektra/` | gamepad firmware; currently driven by fake EMG until the real chain is promoted |
-| `sensor-lab/` | SEN0240 bench bring-up: the real-sensor sketch, pipeline map and bench notes |
-| `emg-arm3d/` | MyoArm3D: local 3D tool to browse NinaPro DB3, record the sensor and compare the two |
-| `tools/` | `key_emg.py` and `demo.fish`, helpers for the gamepad firmware |
+| [`final_report.pdf`](final_report.pdf), `final_report.tex` | the final report and its LaTeX source |
+| [`figures/`](figures) | the figures of the report, and the two scripts that draw its plots and print its numbers |
+| [`sensor-lab/`](sensor-lab) | the firmware (`sketch/sensor_read/`), wiring, bench notes and saved sensor runs (`captures/`) |
+| [`tools/`](tools) | scripts that run on the computer: `nina_to_teensy.py` plays the recording into the board; `key_emg.py` and `demo.fish` belong to the first gamepad test |
+| [`emg-arm3d/`](emg-arm3d) | MyoArm3D: a local 3D app to look through the NinaPro recording, log the sensor and compare the two |
+| [`MyoElektra/`](MyoElektra) | the first gamepad test: the same USB gamepad, driven by a made-up signal from the keyboard, no sensor needed |
+| `main.tex`, `MyoElektra_Midterm_Report.pdf`, `fig1_system.png`, `fig2_pipeline.png` | the midterm report |
 
-Each folder has its own README. The rest of this page is about the gamepad firmware.
+`sensor-lab/`, `emg-arm3d/` and `MyoElektra/` each have their own README.
 
-## Build & flash
+## Build one
 
-```
-arduino-cli compile --upload -p usb5/5-1 --fqbn teensy:avr:teensy41:usb=serialhid MyoElektra
-```
+Parts: a Teensy 4.1, a DFRobot SEN0240 EMG sensor with its electrode, and a USB cable.
 
-Run it from the repo root (the folder holding this file). `usb=serialhid` ("Serial + Keyboard + Mouse +
-Joystick") is required, otherwise `Joystick` doesn't exist and the build fails. If the
-port changes after a replug, check `arduino-cli board list` and swap in the new name.
-
-For Zed, put the same command in `.zed/tasks.json`:
-
-```json
-{ "label": "Teensy: upload", "command": "arduino-cli compile --upload -p usb5/5-1 --fqbn teensy:avr:teensy41:usb=serialhid MyoElektra" }
-```
-
-## As a game controller
-
-The Teensy shows up as a generic USB gamepad ("Teensyduino Serial/Keyboard/Mouse/Joystick").
-A flex presses **A** (HID button 1) and drives the **right trigger**.
-
-Axes: left stick = X/Y, LT = Z, RT = Rz, right stick = the two sliders. Linux only
-exposes the first slider, so right stick Y is missing there (XInput would fix this).
-Steam's guessed layout for this generic pad is wrong; the correct SDL mapping is:
-
-```
-03000b85c01600008704000011010000,Serial/Keyboard/Mouse/Joystick,a:b0,b:b1,x:b2,y:b3,leftshoulder:b4,rightshoulder:b5,back:b6,start:b7,leftstick:b8,rightstick:b9,leftx:a0,lefty:a1,lefttrigger:a2,righttrigger:a3,rightx:a4,dpup:h0.1,dpright:h0.2,dpdown:h0.4,dpleft:h0.8,platform:Linux,
-```
-Nothing else moves on its own, so it's safe to leave plugged in while playing.
-
-Code layout: `controller.h/.cpp` holds `ControllerState` (Xbox-style names) and the HID
-output; the sketch only fills in a `ControllerState`.
-
-## In-game demo
-
-```fish
-fish tools/demo.fish        # waits 10 s, throttle 3 s, steer left 0.5 s, brake 1 s
-```
-
-Start it, switch to the game, watch. Pass a different delay as the first argument.
-
-## Keyboard-driven fake EMG
-
-No probe yet? Press a key and the sketch's fake EMG flexes: RMS envelope up ->
-right trigger + A.
-
-```bash
-python3 tools/key_emg.py
-```
-
-Then, in that terminal: `1` = flex 80, `2` = flex 40 (small), `0` = relax, `q` = quit.
-Pass a port explicitly if you have more than one: `python3 tools/key_emg.py /dev/ttyACM0`.
-
-### Serial protocol
-
-One command per line on USB serial (115200), read without blocking the 1 kHz sampler:
-
-| Command | Meaning |
+| SEN0240 | Teensy 4.1 |
 | --- | --- |
-| `f<0-100>` | flex amplitude (switches the AUTO demo off) |
-| `t<0-500>` | tone in Hz mixed into the signal, `t0` = broadband noise |
-| `a<0\|1>` | turn the built-in AUTO demo (1 s flex every 3 s) off/on |
-| `x<-100..100>` / `y<-100..100>` | left stick X / Y (right / down = +), independent of the EMG |
-| `l<0-100>` / `r<0-100>` | left trigger (brake) / right trigger (throttle); RT is also driven by the EMG |
-| `?` | print current state |
+| VCC | 3V3 |
+| GND | GND |
+| AOUT | A9 (pin 23) |
 
-So `echo f80 > /dev/ttyACM0` works too, if you'd rather skip the Python.
+Upload the firmware with [arduino-cli](https://arduino.github.io/arduino-cli/) and the Teensy
+board package, from the repo root:
+
+```
+arduino-cli board list
+arduino-cli compile --upload -p <port> --fqbn teensy:avr:teensy41:usb=serialhid sensor-lab/sketch/sensor_read
+```
+
+`usb=serialhid` is what makes the Teensy a gamepad. Near the top of the sketch, `DATASET_MODE`
+picks where the readings come from: set it to `false` to read the sensor. `true` makes the board
+wait for readings from the computer (the dataset test below).
+
+To use it, strap the electrode over the forearm muscle, plug the Teensy in and keep the arm relaxed
+for 2 seconds. After that, a clench pulls the right trigger.
+
+More on wiring, electrodes and the serial output is in [`sensor-lab/README.md`](sensor-lab/README.md).
+The gamepad layout (which axis is which, and the SDL mapping for Linux) is in
+[`MyoElektra/README.md`](MyoElektra/README.md).
+
+This is a student project, not a medical device. Stop if anything stings or irritates the skin.
+
+## Repeat the dataset test
+
+The recording is NinaPro DB3, subject 1, exercise 1 (`S1_E1_A1.mat`). It is not in this repo; it
+comes from ninapro.hevs.ch. Put it at `Nina Dataset/s1_0/DB3_s1/S1_E1_A1.mat`.
+
+On the board (Linux; about 15 minutes, because the recording is played at its real speed):
+
+1. Set `DATASET_MODE` to `true` in the sketch and upload it.
+2. Run the helper script from the repo root:
+
+   ```
+   python tools/nina_to_teensy.py
+   ```
+
+   It sends channel 9 of the recording to the Teensy as if it were the sensor, reads the board's
+   answer for every window, and prints the score at the end.
+
+Without a board:
+
+```
+python figures/replay.py "Nina Dataset/s1_0/DB3_s1/S1_E1_A1.mat"
+python figures/make_figures.py "Nina Dataset/s1_0/DB3_s1/S1_E1_A1.mat"
+```
+
+`replay.py` is a software copy of the firmware's detection rules; it prints the dataset numbers of
+the report. `make_figures.py` redraws Fig. 2, 4 and 5. The forearm plot (Fig. 5) reads
+`sensor-lab/captures/2026-12-01_gel_forearm_fists_49s/recorded.csv`.
+
+Python packages: numpy and scipy for all three scripts, pyserial for the board run, matplotlib for
+the figures.
+
+## Rebuild the report
+
+`final_report.tex` is the source and `final_report.pdf` is the built report. To rebuild the PDF,
+run this twice from the repo root:
+
+```
+pdflatex final_report.tex
+```
+
+It uses the IEEE conference class (`IEEEtran.cls`, in the repo). The references are inside the
+`.tex` file, so there is no `.bib` file and no BibTeX step.
+
+| File | What it is |
+| --- | --- |
+| `figures/fig_parts.jpg` | Fig. 1: a photo of the parts, with labels drawn on it |
+| `figures/fig_detection.pdf`, `fig_dataset.pdf`, `fig_arm.pdf` | Fig. 2, 4 and 5: drawn by `figures/make_figures.py` |
+| `fig3_steam.png` | Fig. 3: a screenshot (in the repo root, shared with the midterm report) |
+
+## What is next
+
+The project continues in the spring semester: electrode tests until the forearm signal is
+consistent, then more inputs (a second contraction strength or a second sensor), then driving real
+devices such as a radio-controlled car or a drone.
 
 ## Timeline
 
