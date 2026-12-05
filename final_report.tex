@@ -1,0 +1,293 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{cite}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{booktabs}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{xurl}
+\usepackage[hidelinks]{hyperref}
+
+% Figures live in figures/. The three plots are made by figures/make_figures.py.
+\graphicspath{{figures/}}
+
+\begin{document}
+
+\title{\fontsize{20}{23}\selectfont MyoElektra: A Surface-EMG Game Controller for People with Upper-Limb Loss}
+
+\author{\IEEEauthorblockN{Alex Smith}
+\IEEEauthorblockA{Department of Electrical and Computer Engineering\\
+Rice University, Houston, TX, USA\\
+as636@rice.edu}}
+
+\IEEEaftertitletext{\vspace{-1.3\baselineskip}}
+\maketitle
+
+\begin{abstract}
+People with upper-limb loss have few button-free ways to use computers and games: accessible hubs still require presses, and surface electromyography (sEMG) wearables are built for intact wrists and proprietary apps. MyoElektra reads sEMG and presents it to any computer as a standard USB gamepad that needs no drivers or host software. A SEN0240 sensor feeds a Teensy~4.1, which tracks the resting level of the signal and presses a button when the amplitude rises well above it. On a public recording from a person with a forearm amputation, replayed into the board, 101 of 102 movements were detected, with 1.3 false presses per minute and a median of 0.2~s from signal rise to press. On the author's forearm, fist clenches worked the accelerator in a commercial racing game, but electrode contact was inconsistent between attempts. The parts cost US\$91.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Electromyography, assistive technology, upper-limb amputation, human--computer interaction, USB HID, embedded signal processing.
+\end{IEEEkeywords}
+
+% ---------------------------------------------------------------------------
+\section{Introduction}
+
+Nearly every computer input device, from the mouse and keyboard to the game controller, assumes a working hand. For someone who has lost a hand or forearm, using a computer or playing a game depends on assistive hardware, and the available options differ in how they read the user's intent and where they send it.
+
+Table~\ref{tab:ladder} ranks the existing options as a five-level ladder using two variables: the input, meaning what signal is read and how invasive it is to obtain, and the output, meaning where the resulting commands go. Levels~0 and~1 rely on switches and buttons. Accessible hubs such as the Xbox Adaptive Controller expose every standard controller input as a jack, so any switch plugged into it acts as part of a normal controller~\cite{xac}. These hubs have the right output, but every input still depends on a physical press, which limits users with limb loss on both arms or above the elbow.
+
+Level~2 uses surface electromyography (sEMG), the electrical activity of muscles measured through the skin, but its output usually goes to a proprietary system. The Mudra Link reads signals at the wrist and, after setup in its app, acts as a Bluetooth mouse and keyboard~\cite{mudra}. The Meta Neural Band works through Meta's display glasses~\cite{neuralband}. Both are worn on the wrist and trained on the finger gestures of an intact hand. Myoelectric prostheses are the opposite case: they are built for amputees, but their sEMG only moves a prosthetic hand. Since the consumer Myo armband was discontinued, researchers report a lack of low-cost, easy-to-use EMG sensors for home use~\cite{garske}.
+
+Levels~3 and~4 require surgery. Targeted muscle reinnervation moves the nerves that once controlled the hand onto remaining muscles, which gives a prosthetic arm more intuitive control sites~\cite{kuiken}. Intracortical brain--computer interfaces such as Neuralink's implant let people with paralysis control a computer, but they require brain surgery and remain in clinical trials~\cite{prime}. The first trial participant used his implant to play chess and \textit{Civilization~VI}~\cite{popsci}.
+
+Research systems show what decoded sEMG can do. MyoGestic decodes several spared motor dimensions in people with amputation and spinal cord injury~\cite{myogestic}, but it runs on a host computer. Across the products and research reviewed, none reads sEMG from a residual limb and appears to the computer as a standard USB gamepad without drivers or host software, that is, Level~2 input with Level~1 output.
+
+MyoElektra aims to fill this gap. The product goals are plug-and-play operation (no driver, nothing to install), non-invasive sensing, and a parts cost under US\$100. Gaming is the primary use case because it demands fast, accurate input, and the same standard output covers menus and general computer use. The objectives for this semester were to (i)~configure a Teensy~4.1 as a USB human interface device (HID) game controller, (ii)~show that a real muscle signal can trigger a controller input, and (iii)~build a processing and mapping pipeline and validate it on simulated EMG: a recording from the public NinaPro DB3 database~\cite{ninapro} of a person with a forearm amputation, replayed into the board. This report describes the device as built, tests it against the targets set earlier in the project, and sets out the next steps.
+
+\begin{table}[!t]
+\caption{Existing Options for Computer Input After Hand Loss}
+\label{tab:ladder}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\columnwidth}{@{}>{\raggedright\arraybackslash}p{1.45cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Level} & \textbf{Input} & \textbf{Examples} & \textbf{Output} \\
+\midrule
+0 $\cdot$ Physical & Press or step & Large switches, foot pedals & 3.5~mm jack, USB \\
+1 $\cdot$ Adaptive hub & Physical switches & Xbox Adaptive Controller~\cite{xac} & Standard USB controller \\
+2 $\cdot$ Surface EMG & Muscle activity on skin & Mudra Link~\cite{mudra}, Meta Neural Band~\cite{neuralband}, prostheses & Bluetooth, glasses, or prosthetic hand \\
+3 $\cdot$ Surgical EMG & Reinnervated muscle & TMR prosthetic arms~\cite{kuiken} & Prosthetic arm \\
+4 $\cdot$ Brain implant & Cortical signals & Neuralink (trial)~\cite{prime} & Custom software \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ---------------------------------------------------------------------------
+\section{Methods}
+
+\subsection{Hardware}
+
+Fig.~\ref{fig:parts} shows the parts. A single SEN0240 sEMG sensor~\cite{sen0240} feeds analog input A9 of a Teensy~4.1~\cite{teensy}, which connects to the computer over USB. The Teensy was chosen for its native USB device support, including a joystick with 32 buttons and 6 axes. The SEN0240 was chosen because it covers the sEMG band (20--500~Hz; a 20~Hz high-pass corner is recommended for sEMG~\cite{deluca}), because its 0--3.0~V output stays below the Teensy's 3.3~V pin limit, and because it ships with a dry electrode, which needs no gel. Two alternatives were considered. The Olimex SHIELD-EKG-EMG was excluded because its 40~Hz low-pass filter, designed for electrocardiography, removes most of the sEMG signal. The MyoWare~2.0 covers the band, but it is built around disposable gel pads and its output can reach 5~V~\cite{myoware}. The SEN0240's output is the raw signal amplified about 1000 times ($\pm$1.5~mV in), centered on 1.5~V. Two electrode types were used: the sensor's dry electrode on a strap, and disposable gel pads on a three-lead cable (SparkFun CAB-12970) plugged into the same sensor.
+
+The Teensy is set to the composite ``Serial + Keyboard + Mouse + Joystick'' USB type. HID is a standard USB device class with drivers built into common operating systems~\cite{hid}, so the host needs nothing installed. The serial port is used only for logging: a companion program on the computer draws the log live and was used for bench work, but it does no signal processing.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig_parts.jpg}
+\caption{The parts. The signal runs from the electrodes~(1; gel pads on a cable, or the dry electrode on a strap) to the SEN0240 sensor~(2), the Teensy~4.1~(3) and the computer's USB port~(4).}
+\label{fig:parts}
+\end{figure}
+
+\subsection{Detection Firmware}
+\label{sec:fw}
+
+All signal processing runs on the Teensy, in four steps (Fig.~\ref{fig:detection}).
+
+\textit{1) Sampling.} The 12-bit converter reads the sensor 1000 times per second, twice the sensor's 500~Hz upper limit.
+
+\textit{2) Amplitude.} Every 100 readings (0.1~s), the firmware takes the peak-to-peak value, the highest reading minus the lowest. A contraction makes the signal swing wider around its center, so this value follows contraction strength. Because it is a difference, the 1.5~V offset and slow drift cancel without a filter.
+
+\textit{3) Resting level.} Fixed thresholds were ruled out on the first day with the sensor: with the same setup, the resting peak-to-peak was about 480 counts in one session and 185 in the next. The firmware therefore keeps a resting level, called the floor. At startup the user relaxes for 2~s and the floor is set to the median of 20 windows. After that the floor follows the signal: when the amplitude is below the floor it moves 1/8 of the way down per window; when the amplitude is above the floor but below the press line and no press is active, it moves 1/32 of the way up; during a press it moves 1/128 of the way up, so that a press cannot stay stuck if the resting level has risen.
+
+\textit{4) Press and release.} The button is pressed when the amplitude is above 2 times the floor for two windows in a row, and released when it is below 1.5 times the floor for three windows in a row. The gap between the two lines (hysteresis) and the required repeats stop a signal near a line from toggling the button. The two-window rule also sets the delay: about 0.2~s. While pressed, the firmware reports the gamepad's right trigger as fully pulled; the mapping is one line of code.
+
+This is simpler than the chain previously planned (2~kHz sampling, a 20~Hz high-pass filter, a 50~ms root-mean-square envelope and two contraction strengths per sensor). Peak-to-peak was adopted during the first bench session because it needed no filter and made contractions visible at once. In a later comparison on the recording of Section~\ref{sec:eval}, computed on a computer with the same 0.1~s windows, the median level of a movement on its loudest channel was above 2.5 times rest in 51 of 102 movements with peak-to-peak and 41 with the average of the rectified signal, but peak-to-peak also put more resting windows above that line (4.8\% against 1.7\%). Only one contraction strength, and so one button, was implemented. The settings of these steps (the window length, the press line and the number of windows in a row) are working values, not final ones: they were tried on one recording and one forearm, and need further testing and tuning.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig_detection.pdf}
+\caption{Detection on one recorded fist movement, as the Teensy receives it. (a)~Raw readings. (b)~Peak-to-peak amplitude with the floor, the press line and the release line. The press comes after two windows above the press line; the floor rises slowly during the press.}
+\label{fig:detection}
+\end{figure}
+
+\subsection{Evaluation}
+\label{sec:eval}
+
+Testing was staged so that the firmware could be judged apart from the sensor: first on recorded EMG with known movement times, then on the author's forearm.
+
+\textit{Recorded EMG.} The first test used a recording in place of the sensor. It is from NinaPro DB3~\cite{ninapro}, a public database of sEMG from people with a trans-radial amputation. Subject~1 has 50\% of the right forearm remaining, 13 years after the amputation, and uses a myoelectric prosthesis. The subject attempted the movements shown on a screen with the missing hand while 12 wireless electrodes recorded the arm at 2~kHz. Exercise~1 contains 17 hand and wrist movements, six repetitions each (102 movements, 912~s). Only one of the 12 electrodes was used: channel~9, which the database documentation places on the finger flexor muscle. To play this channel into the board, a computer reduced it from 2~kHz to 1~kHz by keeping every second reading, scaled it so that a resting window has a peak-to-peak of about 150 counts, and sent it to the Teensy over USB at 1000 readings per second. The Teensy treated each received number as if it were a reading from the sensor and ran the four detection steps of Section~\ref{sec:fw} on it unchanged. A script then compared the button state with the movement labels in the database. A movement counts as detected if the button was pressed at any time during its label, and a false press is a press that starts during labelled rest.
+
+The board's log holds one line per window, which is too coarse for timing. For timing, a software copy of the firmware rules was run on the same readings; it reproduces the board's scores exactly. Signal rise was defined as the moment the rectified signal, smoothed over 20~ms, exceeded the resting mean by three standard deviations.
+
+\textit{Forearm.} Two gel pads were placed on the inner forearm just below the elbow crease, with the reference pad on the elbow bone. A fist clench was mapped to the accelerator of a racing game, and the author steered with the keyboard at the same time. This tests whether the muscle input is usable in play: whether the car can still be driven while the forearm works the pedal. A companion program logged the board's serial output, and a phone filmed the hand.
+
+Three targets were set earlier in the project: a delay of at most 100~ms, consistent with the 100--125~ms optimal controller delay reported for myoelectric prostheses~\cite{farrell}; at least 95\% of cued movements mapped to the correct input; and fewer than one false trigger per minute.
+
+% ---------------------------------------------------------------------------
+\section{Results}
+
+\subsection{Controller Interface}
+
+The Teensy enumerates as a composite USB device. Steam, a widely used platform for PC games, lists it as a controller named ``Serial/Keyboard/Mouse/Joystick,'' with no driver or application installed (Fig.~\ref{fig:steam}). Earlier in the project, joystick reports hardcoded in the firmware had already steered, accelerated and braked a car in \textit{Forza Horizon~6}. Both the replayed recording and the forearm sensor pulled the trigger in an unmodified commercial racing game and accelerated the car.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig3_steam.png}
+\caption{Steam controller settings showing the Teensy~4.1 (outlined) enumerated as a USB HID controller, with no driver or application installed.}
+\label{fig:steam}
+\end{figure}
+
+\subsection{Resting Level on the Forearm}
+
+The floor rule was shaped by forearm recordings. In the first sessions the resting amplitude was steady within a session ($\pm$2\% over 17~s) but differed between sessions (about 480 and 185 counts), and a hard clench reached about 4.5 times the floor. Later sessions were less steady: in one 10.5~min session with gel electrodes the resting level moved in steps between about 175 and 1100 counts. An early rule that followed the signal equally in both directions missed 4 of 8 clenches in a 34~s recording, because the floor climbed during each clench. A rule that falls fast and rises slowly found 8 of 8 on the same recording, and became the basis of the rule in Section~\ref{sec:fw}.
+
+\subsection{Recorded EMG}
+
+On the board, 101 of the 102 movements were detected (99\%). There were 8 false presses in 364~s of rest, or 1.3 per minute, and the button was pressed during 3\% of the rest time. Five of the eight began within 1.1~s before a labelled movement, so some of them may be that movement starting before its label.
+
+The missed movement was a repetition of ``adduction of extended fingers.'' Its amplitude crossed the press line in five separate windows but never in two windows in a row (Fig.~\ref{fig:dataset}a), and it peaked at 3.2 times the floor it started from, against a median peak of 10 times for all movements. The rule that removes single-window spikes at rest also removed this weak movement. The software copy shows the trade-off: one window detects all 102 movements at a median of 104~ms from signal rise but gives 20 false presses (3.3 per minute); three windows give 98 detections (96\%) and 6 false presses (0.99 per minute) at 305~ms. A 2.5-times press line, used before the forearm tests, detects 96.
+
+The median time from signal rise to press was 0.20~s over 96 presses (quartiles 0.13 and 0.26~s; Fig.~\ref{fig:dataset}b), which matches the two-window design and is twice the 100~ms target. This is the time to the firmware's decision; the USB report and the game add to it and were not measured. Measured from the start of the label, the median delay was 1.4~s, because this subject's signal rises well after the label begins.
+
+The rising floor ended some presses early. Compared with a floor held at its value before the press, 29 of 101 presses ended more than 0.3~s early and 5 ended more than 1~s early, and 12 movements produced more than one press. The first press of a movement lasted a median of 2.2~s.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig_dataset.pdf}
+\caption{Recorded EMG. (a)~The missed movement, between two detected repetitions of the same movement: the amplitude crosses the press line, but never for two windows in a row. (b)~Time from signal rise to press for the 96 presses that began during a movement.}
+\label{fig:dataset}
+\end{figure}
+
+\subsection{Forearm}
+
+Fig.~\ref{fig:arm} shows a 49~s run with gel electrodes. All seven fists seen in the video produced a press, and there was no press during the rests between them. One extra press occurred at the start, while the arm was being moved into place. Fist peaks were about 3 to 6 times the floor. The resting level did not stay still: the floor climbed from 172 to about 1060 counts during the run, and the last two fists were held as a press for less than 1~s each.
+
+This run is a demonstration, not an accuracy measurement. With both the dry electrode and the gel pads, detection was inconsistent between attempts: the same firmware worked in some and not in others, depending on contact and placement, and gel was not clearly better than dry.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig_arm.pdf}
+\caption{Forearm run with gel electrodes: seven fist clenches while playing a racing game. Shaded areas are button presses; the first press happened while the arm was moved into place. The floor rises through the run.}
+\label{fig:arm}
+\end{figure}
+
+\subsection{Cost and Targets}
+
+The Teensy~4.1 (US\$41.50~\cite{amazon}) and the SEN0240 with its dry electrode (US\$49.50~\cite{digikey}) cost US\$91, against US\$499 for the Mudra Link~\cite{mudra} and US\$799 for the Meta Neural Band bundle~\cite{neuralband}. The gel cable and pads are extra. Table~\ref{tab:targets} compares the results with the goals and targets.
+
+\begin{table}[!t]
+\caption{Goals and Targets Against Results}
+\label{tab:targets}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\columnwidth}{@{}>{\raggedright\arraybackslash}p{1.9cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{1.25cm}@{}}
+\toprule
+\textbf{Goal or target} & \textbf{Result} & \textbf{Status} \\
+\midrule
+No driver or host software & Listed by Steam as a controller; played a commercial game & Met \\
+Non-invasive & One sensor on the skin & Met \\
+Parts under US\$100 & US\$91 (gel cable and pads extra) & Met \\
+Consistent signal on the forearm & 7 of 7 fists in one run with gel pads, but not in every attempt & Partly met \\
+Accuracy $\geq$~95\% & 101 of 102 on recorded EMG, one input; not measured on the forearm & Partly met \\
+False triggers \newline $<$~1/min & 1.3/min on recorded EMG; 0.99/min with three windows & Partly met \\
+Delay $\leq$~100~ms & 0.20~s median, signal rise to press, on recorded EMG & Not met \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ---------------------------------------------------------------------------
+\section{Discussion}
+
+The three objectives were met. The Teensy works as a standard controller with nothing installed, a real muscle signal pressed a controller input in a game, and the detection pipeline was validated on simulated EMG: a recording from a person with a forearm amputation, replayed into the board in place of the sensor. Unlike research interfaces that decode on a host computer~\cite{myogestic}, all processing runs on a US\$41.50 microcontroller that the computer sees as an ordinary gamepad.
+
+The two-window rule is a deliberate balance between speed and false presses. With it, the firmware detected 99\% of the movements, above the 95\% target, with a median delay of 0.2~s and 1.3 false presses per minute. The other settings show how close the remaining targets are: three windows bring false presses to 0.99 per minute at 96\% accuracy, with a delay of about 0.3~s, and one window brings the delay to about 0.1~s, with 3.3 false presses per minute. Shorter or overlapping windows are the way to get the low delay and the low false-press rate together. These figures come from one subject, one channel and one session, and with one input a movement counts as correct when the button comes on at any point during it.
+
+The adaptive floor is the part of the design that mattered most. It let the same firmware keep working while the resting level changed by a factor of 2.6 between sessions and by a factor of six within one forearm run. Its remaining weakness is that it also rises during a press, which ends some presses early and lets go of a contraction held for about 10~s. A floor that separates slow changes in contact from a long contraction is the next improvement, and it would help both the hold time and the forearm results.
+
+On recorded EMG the detection rule is close to its targets; what remains is the electrode interface. On the forearm, the result depended on contact and placement. Dry electrodes are reported to suffer from motion artifacts in larger movements~\cite{li2020}, but in these tests the gel pads were not clearly better than the dry electrode, which points to placement and contact as the first thing to settle. The values chosen in the firmware, such as the window length, the press line and the 1~kHz sampling rate, are starting points and are expected to change as testing continues. Two measurements are left for later work: the end-to-end delay, and tests with people with limb loss, where the usable signal depends on how much of the forearm remains~\cite{atzori} and on the muscles and gestures each user prefers~\cite{yamagami2023}.
+
+Next steps are planned for the spring semester. The priority is electrode testing until the forearm signal is consistent: dry against gel electrodes, the strongest spot, and the same placement every time. With a consistent signal, forearm accuracy and the end-to-end delay can be measured. More inputs come next. Two contraction strengths on one sensor have been used to control prostheses since the 1960s~\cite{dorcas}, and on the recording the typical movement peaked at 10 times the floor, which leaves room for a second, higher line; a second sensor on another muscle is the more direct way to add buttons. After that, the controller will drive real devices such as a radio-controlled car or a drone, and will be tested with people with limb loss, if approved, after isolation and skin checks that follow IEC~60601-2-40~\cite{iec}.
+
+% ---------------------------------------------------------------------------
+\section*{Acknowledgment}
+
+The author thanks Prof.~Jose Moreto for mentorship and feedback throughout the ELEC~594 capstone. Claude (Anthropic) was used to assist with the literature search, drafting and editing of the text. The author declares no conflicts of interest.
+
+\section*{CRediT Author Statement}
+
+\textbf{Alex Smith:} Conceptualization, Methodology, Investigation, Software, Validation, Visualization, Writing -- original draft, Writing -- review \& editing.
+
+% ---------------------------------------------------------------------------
+\begin{thebibliography}{99}
+
+\bibitem{xac}
+Microsoft, ``Xbox Adaptive Controller,'' Microsoft Store. Accessed: Oct. 23, 2026. [Online]. Available: \url{https://www.microsoft.com/en-us/d/xbox-adaptive-controller/8nsdbhz1n3d8}
+
+\bibitem{mudra}
+Wearable Devices Ltd., ``Mudra Link.'' Accessed: Oct. 23, 2026. [Online]. Available: \url{https://mudra-band.com/products/mudra-link}
+
+\bibitem{neuralband}
+Meta, ``Meta Neural Band.'' Accessed: Oct. 23, 2026. [Online]. Available: \url{https://www.meta.com/ai-glasses/accessories/neural-band/}
+
+\bibitem{garske}
+C.~A. Garske, M.~Dyson, S.~Dupan, and K.~Nazarpour, ``Perception of game-based rehabilitation in upper limb prosthetic training: Survey of users and researchers,'' \textit{JMIR Serious Games}, vol.~9, no.~1, Art. no. e23710, 2021, doi: 10.2196/23710.
+
+\bibitem{kuiken}
+T.~A. Kuiken \textit{et al.}, ``Targeted muscle reinnervation for real-time myoelectric control of multifunction artificial arms,'' \textit{JAMA}, vol.~301, no.~6, pp.~619--628, 2009, doi: 10.1001/jama.2009.116.
+
+\bibitem{prime}
+Neuralink, ``Precise Robotically IMplanted Brain-Computer InterfacE (PRIME),'' ClinicalTrials.gov, NCT06429735. Accessed: Oct. 23, 2026. [Online]. Available: \url{https://clinicaltrials.gov/study/NCT06429735}
+
+\bibitem{popsci}
+A.~Paul, ``Neuralink shows first human patient using brain implant to play online chess,'' \textit{Popular Science}, Mar. 21, 2024. Accessed: Oct. 23, 2026. [Online]. Available: \url{https://www.popsci.com/technology/neuralink-first-human-video/}
+
+\bibitem{myogestic}
+R.~C. S\^{\i}mpetru \textit{et al.}, ``MyoGestic: EMG interfacing framework for decoding multiple spared motor dimensions in individuals with neural lesions,'' \textit{Sci. Adv.}, vol.~11, no.~15, Art. no. eads9150, 2025, doi: 10.1126/sciadv.ads9150.
+
+\bibitem{ninapro}
+M.~Atzori \textit{et al.}, ``Electromyography data for non-invasive naturally-controlled robotic hand prostheses,'' \textit{Sci. Data}, vol.~1, Art. no. 140053, 2014, doi: 10.1038/sdata.2014.53.
+
+\bibitem{sen0240}
+DFRobot, ``Gravity: Analog EMG sensor by OYMotion (SEN0240).'' Accessed: Dec. 4, 2026. [Online]. Available: \url{https://www.dfrobot.com/product-1661.html}
+
+\bibitem{teensy}
+PJRC, ``Teensy 4.1 development board.'' Accessed: Oct. 23, 2026. [Online]. Available: \url{https://www.pjrc.com/store/teensy41.html}
+
+\bibitem{deluca}
+C.~J. De~Luca, L.~D. Gilmore, M.~Kuznetsov, and S.~H. Roy, ``Filtering the surface EMG signal: Movement artifact and baseline noise contamination,'' \textit{J. Biomech.}, vol.~43, no.~8, pp.~1573--1579, 2010, doi: 10.1016/j.jbiomech.2010.01.027.
+
+\bibitem{myoware}
+SparkFun Electronics, ``Getting started with the MyoWare 2.0 muscle sensor ecosystem.'' Accessed: Oct. 23, 2026. [Online]. Available: \url{https://learn.sparkfun.com/tutorials/getting-started-with-the-myoware-20-muscle-sensor-ecosystem}
+
+\bibitem{hid}
+USB Implementers Forum, \textit{Device Class Definition for Human Interface Devices (HID)}, ver.~1.11, 2001.
+
+\bibitem{farrell}
+T.~R. Farrell and R.~F. Weir, ``The optimal controller delay for myoelectric prostheses,'' \textit{IEEE Trans. Neural Syst. Rehabil. Eng.}, vol.~15, no.~1, pp.~111--118, Mar. 2007, doi: 10.1109/TNSRE.2007.891391.
+
+\bibitem{amazon}
+``PJRC Teensy 4.1 with pins,'' Amazon.com. Accessed: Oct. 23, 2026. [Online]. Available: \url{https://www.amazon.com/PJRC-Teensy-4-1-with-Pins/dp/B08CTM3279}
+
+\bibitem{digikey}
+DigiKey, ``DFRobot SEN0240.'' Accessed: Oct. 23, 2026. [Online]. Available: \url{https://www.digikey.com/en/products/detail/dfrobot/SEN0240/8019061}
+
+\bibitem{li2020}
+J.~Li, P.~Wang, and H.~J. Huang, ``Dry epidermal electrodes can provide long-term high fidelity electromyography for limited dynamic lower limb movements,'' \textit{Sensors}, vol.~20, no.~17, Art. no. 4848, 2020, doi: 10.3390/s20174848.
+
+\bibitem{atzori}
+M.~Atzori \textit{et al.}, ``Effect of clinical parameters on the control of myoelectric robotic prosthetic hands,'' \textit{J. Rehabil. Res. Dev.}, vol.~53, no.~3, pp.~345--358, 2016, doi: 10.1682/JRRD.2014.09.0218.
+
+\bibitem{yamagami2023}
+M.~Yamagami, A.~A. Portnova-Fahreeva, J.~Kong, J.~O. Wobbrock, and J.~Mankoff, ``How do people with limited movement personalize upper-body gestures? Considerations for the design of personalized and accessible gesture interfaces,'' in \textit{Proc. 25th Int. ACM SIGACCESS Conf. Comput. Accessibility (ASSETS)}, New York, NY, USA, 2023, doi: 10.1145/3597638.3608430.
+
+\bibitem{dorcas}
+D.~S. Dorcas and R.~N. Scott, ``A three-state myo-electric control,'' \textit{Med. Biol. Eng.}, vol.~4, no.~4, pp.~367--370, 1966, doi: 10.1007/BF02476154.
+
+\bibitem{iec}
+\textit{Medical Electrical Equipment---Part 2-40: Particular Requirements for the Basic Safety and Essential Performance of Electromyographs and Evoked Response Equipment}, IEC 60601-2-40:2024, 2024.
+
+\end{thebibliography}
+
+\end{document}
