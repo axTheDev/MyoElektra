@@ -19,3 +19,4 @@ emg-pipeline/
 tools/*
 !tools/key_emg.py
 !tools/demo.fish
+!tools/nina_to_teensy.py
