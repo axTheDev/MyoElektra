@@ -8,6 +8,5 @@ scipy==1.18.1
 # websockets 17.4: WebSocket support for uvicorn (live bench stream). BSD-3, zero deps,
 #   PyPI verified 2026-11-10; uvicorn[standard] accepts >=13.0.
 websockets==17.4
-# pyserial 3.5: Teensy serial source for bench mode. Same pin vetted in
-#   ../sensor-lab/tools/requirements.txt (BSD-3, pure Python, zero deps).
+# pyserial 3.5: Teensy serial source for bench mode (BSD-3, pure Python, zero deps).
 pyserial==3.5

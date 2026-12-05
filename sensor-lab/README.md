@@ -14,10 +14,8 @@ real learning into C++, which is the language the shipped product runs on.
 | Path | What it is |
 | --- | --- |
 | `sketch/sensor_read/` | the firmware: `sensor_read.ino` (the signal chain) and `controller.h/.cpp` (the USB gamepad output) |
-| `sketch/backups/` | earlier versions of those files |
 | `captures/` | saved sensor runs, each one described in `captures/README.md` |
 | `PIPELINE.md`, `notes.md` | the signal-chain map and the bench notebook of the first sessions (November) |
-| `tools/` | `view_live.py`, a viewer that was planned and never written (see the end of this page) |
 
 ## Wiring
 
@@ -101,8 +99,7 @@ for this generic pad is wrong; the correct SDL mapping is:
 ## Watching and saving the signal
 
 The MyoArm3D app in `../emg-arm3d` (bench mode) reads the serial lines, draws
-them live and saves runs into `captures/`. `tools/view_live.py` was the first
-plan for a viewer and was never written.
+them live and saves runs into `captures/`.
 
 ## Status
 
