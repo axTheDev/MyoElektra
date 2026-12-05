@@ -138,4 +138,5 @@ devices such as a radio-controlled car or a drone.
 
 ## Timeline
 
-<img width="1570" height="963" alt="image" src="https://github.com/user-attachments/assets/ff85d4a8-676a-4dcb-bc6c-203e8c8f0c7d" />
+<img width="1570" height="963" alt="image" src="<img width="1350" height="1194" alt="image" src="https://github.com/user-attachments/assets/07088b5b-42a1-4028-9147-9f28da96e9a2" />
+" />
